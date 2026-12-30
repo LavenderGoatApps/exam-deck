@@ -6,6 +6,7 @@ A browser card game built from the 293 MSc Clinical Education Semester 1 practic
 
 - `index.html` — the game (HTML, CSS and JavaScript in one file)
 - `jazz.js` — original background jazz, generated live in the browser (no audio files); press “Play jazz” in the header
+- `progress.js` — the progress log behind “My progress” (saved in the browser, and synced when the page runs inside Claude)
 - `questions.json` — the question deck: one record per card with module, topic, question, options, answer index and explanation
 
 ## Run it locally
@@ -26,4 +27,4 @@ Each card in `questions.json` looks like this:
 {"mod":"Int111","id":"1","topic":"Week 1: ...","q":"Question text","options":["...","..."],"answer":2,"why":"Explanation","emq":false}
 ```
 
-`answer` is the zero-based index into `options`. `emq` is `true` for extended-matching items.
+`answer` is the zero-based index into `options`. The game shuffles options on every draw (years and numbered levels stay in order), so `why` must never refer to an option by letter or position. `emq` is `true` for extended-matching items.

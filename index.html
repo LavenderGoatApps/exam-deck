@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Exam deck card game</title>
-<meta name="claude:search" content="A card game for revising four MSc Clinical Education modules, built from 293 practice MCQs and extended-matching items. Each module is a suit; you draw a question card, play an answer card from your hand, and the card turns over to show the right answer and why. Modes include a three-lives challenge with streak multipliers, a practice deck that reshuffles missed cards, and a timed 40-card mock exam. A button plays an original swinging jazz combo in the background. It looks like a green felt card table with cream playing cards.">
+<meta name="claude:search" content="A card game for revising four MSc Clinical Education modules, built from 293 practice MCQs and extended-matching items. Each module is a suit; you draw a question card, play an answer card from your hand, and the card turns over to show the right answer and why. Modes include a three-lives challenge with streak multipliers, a practice deck that reshuffles missed cards, and a timed 40-card mock exam. Answers are shuffled each time, and a progress page tracks mastered cards, weak topics and recent results. A button plays an original swinging jazz combo in the background. It looks like a green felt card table with cream playing cards.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -74,7 +74,7 @@ main{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 48px}
     <p>Each module is a suit. Draw a question, then play one card from your hand. The card turns over to show the right answer and the reason.</p>
     <div class="grp"><div class="t">Suits in the deck</div><div class="opts" id="suits"></div></div>
     <div class="grp"><div class="t">Game</div><div class="opts" id="modes"></div></div>
-    <div class="opts"><button class="go" id="start">Deal</button><button class="ghost" id="review" hidden></button></div>
+    <div class="opts"><button class="go" id="start">Deal</button><button class="ghost" id="review" hidden></button><button class="ghost" id="toprog">My progress</button></div>
     <div class="note" id="best"></div>
   </div>
 </section>
@@ -141,6 +141,33 @@ main{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 48px}
 .miss summary{cursor:pointer;font-weight:700}
 .miss p{margin:6px 0 0}
 </style>
+<style>
+.prog{display:none;max-width:860px;margin:0 auto}
+.prog.on{display:block}
+.prog h2{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:6px 0 4px}
+.prog h3{font-size:22px;line-height:1.2;margin:30px 0 4px}
+.prog .stats{max-width:none;margin:20px 0}
+.prog .stat{text-align:left;font-size:15px}
+.prog .stat b{font:700 32px/1.1 "Atkinson Hyperlegible",system-ui,sans-serif;margin-bottom:4px}
+.sub{font-size:14px;opacity:.85;margin:0 0 10px}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin:0 0 6px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.c1{background:#c98f1f}.c2{background:#5f9fd6}.c0{background:rgba(255,255,255,.14)}
+.pr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 118px;gap:6px 16px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.12)}
+.pr small{display:block;font-size:13px;opacity:.8}
+.pr .n{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.pr .go2{background:rgba(0,0,0,.28);color:var(--ink);padding:8px 14px;font-size:14px}
+.meter{display:flex;gap:2px;height:12px;background:rgba(255,255,255,.14);border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%}
+@media(max-width:600px){.pr{grid-template-columns:minmax(0,1fr) auto}.pr .meter{grid-column:1/-1;grid-row:2}}
+</style>
+<section id="prog" class="prog">
+  <h2>My progress</h2>
+  <p class="sub" id="psync"></p>
+  <div id="pbody"></div>
+  <div class="bar"><button class="go" id="pback">Back to the lobby</button><span style="flex:1"></span><button class="ghost" id="preset">Reset progress</button></div>
+</section>
+
 <section id="end" class="end">
   <h2 id="etitle"></h2>
   <div id="esub"></div>
@@ -152,6 +179,7 @@ main{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 48px}
 </main>
 
 <script src="jazz.js"></script>
+<script src="progress.js"></script>
 <script>
 {
 const SUITS={Int111:{s:'♠',name:'Introduction to Clinical Education',red:0},Gov112:{s:'♥',name:'Educational Governance',red:1},QA123:{s:'♦',name:'Quality Assurance & Accreditation',red:1},Cur114:{s:'♣',name:'Curriculum & Educational Program',red:0}};
@@ -162,16 +190,28 @@ const L='ABCDEFGHIJ';
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let Q=[],cfg={suits:Object.keys(SUITS),mode:'challenge'},G=null,timer=null;
 const key=q=>q.mod+':'+q.id;
+const progress=window.ExamProgress.createProgress(()=>{if($('prog').classList.contains('on'))renderProgress();else if(Q.length&&!G)lobby()});
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+// Options are shuffled for each draw. Years and numbered levels stay in ascending order.
+const NUM=/^(?:Level |P|Steps? )?(\d+)(?=$| [—(+a]|–|,| only)/;
+function order(q){
+  const n=q.options.map(o=>NUM.exec(o)),ix=q.options.map((_,i)=>i);
+  if(n.filter(Boolean).length<3)return shuffle(ix);
+  return ix.sort((a,b)=>(n[a]?+n[a][1]:1e9)-(n[b]?+n[b][1]:1e9)||a-b);
+}
+// Missed = last answer was wrong. Cards missed before the progress log existed count until answered again.
+function missedKeys(){const c=progress.cards(),old=store.get('xd-missed',[]);return Q.map(key).filter(k=>c.has(k)?!c.get(k).last:old.includes(k))}
+function saveGame(){if(G.mode!=='flash'&&G.done.length)progress.record({id:G.id,t:G.t,m:G.mode,a:G.done.map(d=>d.k+(d.ok?'+':'-')).join(','),s:G.score})}
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 
 function lobby(){
-  $('lobby').style.display='';$('table').classList.remove('on');$('end').classList.remove('on');stopTimer();G=null;save();
+  $('lobby').style.display='';$('table').classList.remove('on');$('end').classList.remove('on');$('prog').classList.remove('on');stopTimer();G=null;save();
   $('fan').innerHTML=Object.entries(SUITS).map(([m,v],i)=>`<div class="pc ${v.red?'red':''}" style="transform:translate(-50%,-50%) rotate(${(i-1.5)*14}deg) translateY(${Math.abs(i-1.5)*8}px)"><div class="c">${v.s}</div><div class="mid">${v.s}</div><div class="lbl">${m}</div></div>`).join('');
   $('suits').innerHTML=Object.entries(SUITS).map(([m,v])=>{const n=Q.filter(q=>q.mod===m).length;return `<button class="tog" data-suit="${m}" aria-pressed="${cfg.suits.includes(m)}"><span class="${v.red?'red':''}">${v.s}</span> ${m}<small>${esc(v.name)} · ${n}</small></button>`}).join('');
   $('modes').innerHTML=Object.entries(MODES).map(([k,v])=>`<button class="tog" data-mode="${k}" aria-pressed="${cfg.mode===k}">${v.t}<small>${v.d}</small></button>`).join('');
-  const missed=store.get('xd-missed',[]).filter(k=>Q.some(q=>key(q)===k));
+  const missed=missedKeys();
   $('review').hidden=!missed.length;$('review').textContent=`Replay my ${missed.length} missed card${missed.length===1?'':'s'}`;
-  const b=store.get('xd-best',0);$('best').textContent=b?`Your best Challenge score: ${b}`:'';
+  const b=best();$('best').textContent=b?`Your best Challenge score: ${b}`:'';
   hud();
 }
 function hud(){
@@ -182,6 +222,7 @@ function hud(){
   else c.push(`<span class="chip">Right <b>${G.done.filter(d=>d.ok).length}</b> of ${G.done.length}</span>`);
   $('hud').innerHTML=c.join('');
 }
+const best=()=>Math.max(store.get('xd-best',0),...progress.games().filter(g=>g.m==='challenge').map(g=>g.s||0));
 const mult=()=>Math.min(5,1+Math.floor(G.streak/3));
 const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 
@@ -189,8 +230,8 @@ function deal(list){
   let pool=list||Q.filter(q=>cfg.suits.includes(q.mod));
   if(cfg.mode==='mock'&&!list){const n=cfg.suits.length;pool=shuffle([...cfg.suits]).flatMap((m,i)=>shuffle(Q.filter(q=>q.mod===m&&!q.emq)).slice(0,Math.floor(40/n)+(i<40%n?1:0)))}
   if(!pool.length)return;
-  G={mode:cfg.mode,deck:shuffle(pool.map(key)),done:[],lives:3,score:0,streak:0,best:0,total:pool.length,tleft:3600,cur:null,played:null,flipped:false,replay:list?list.map(key):null};
-  $('lobby').style.display='none';$('end').classList.remove('on');$('table').classList.add('on');
+  G={mode:cfg.mode,deck:shuffle(pool.map(key)),done:[],lives:3,score:0,streak:0,best:0,total:pool.length,tleft:3600,cur:null,played:null,flipped:false,replay:list?list.map(key):null,id:newId(),t:Date.now(),oldBest:best(),ord:null};
+  $('lobby').style.display='none';$('end').classList.remove('on');$('prog').classList.remove('on');$('table').classList.add('on');
   if(G.mode==='mock')startTimer();
   draw();
 }
@@ -200,10 +241,10 @@ const byKey=k=>Q.find(q=>key(q)===k);
 
 function draw(){
   if(!G.deck.length)return finish();
-  G.cur=G.deck.pop();G.played=null;G.flipped=false;render();save();
+  G.cur=G.deck.pop();G.ord=order(byKey(G.cur));G.played=null;G.flipped=false;render();save();
 }
 function render(){
-  const q=byKey(G.cur),s=SUITS[q.mod];
+  const q=byKey(G.cur),s=SUITS[q.mod];G.ord??=order(q);
   $('left').textContent=G.deck.length;$('won').textContent=G.done.filter(d=>d.ok).length;$('lost').textContent=G.done.filter(d=>!d.ok).length;
   const answered=G.played!==null||G.flipped;
   const ok=G.played===q.answer;
@@ -212,12 +253,12 @@ function render(){
     const head=G.mode==='flash'?'Answer':ok?'Correct':'Not this time';
     const cls=G.mode==='flash'?'':ok?'ok':'bad';
     const show=G.mode!=='mock';
-    res=show?`<div class="res on"><div class="v ${cls}">${head}: ${L[q.answer]}. ${esc(q.options[q.answer])}</div>${q.why.trim().toLowerCase()!==q.options[q.answer].trim().toLowerCase()?`<p>${esc(q.why)}</p>`:''}</div>`:'';
+    res=show?`<div class="res on"><div class="v ${cls}">${head}: ${L[G.ord.indexOf(q.answer)]}. ${esc(q.options[q.answer])}</div>${q.why.trim().toLowerCase()!==q.options[q.answer].trim().toLowerCase()?`<p>${esc(q.why)}</p>`:''}</div>`:'';
   }
   $('qcard').innerHTML=`<div class="corner"><span><span class="suit ${s.red?'red':''}">${s.s}</span> ${q.mod} · ${esc(q.topic)}</span><span>${q.emq?'Matching item':'Single best answer'} · Q${esc(q.id)}</span></div><div class="q">${esc(q.q)}</div>${q.emq?'<div class="kind">Pick the one option from the list that fits best.</div>':''}${res}`;
   const hand=$('hand');hand.className='hand'+(q.emq?' emq':'');
-  if(G.mode==='flash'&&!G.flipped){hand.innerHTML=q.options.map((o,i)=>`<div class="ac" style="opacity:.85"><span class="l">${L[i]}</span><span>${esc(o)}</span></div>`).join('');}
-  else hand.innerHTML=q.options.map((o,i)=>{let c='';if(answered&&G.mode!=='mock'){if(i===q.answer)c='right';else if(i===G.played)c='wrong'}return `<button class="ac ${c}" data-i="${i}" ${answered?'disabled':''}><span class="l">${L[i]}</span><span>${esc(o)}</span></button>`}).join('');
+  if(G.mode==='flash'&&!G.flipped){hand.innerHTML=G.ord.map((i,n)=>`<div class="ac" style="opacity:.85"><span class="l">${L[n]}</span><span>${esc(q.options[i])}</span></div>`).join('');}
+  else hand.innerHTML=G.ord.map((i,n)=>{let c='';if(answered&&G.mode!=='mock'){if(i===q.answer)c='right';else if(i===G.played)c='wrong'}return `<button class="ac ${c}" data-i="${i}" ${answered?'disabled':''}><span class="l">${L[n]}</span><span>${esc(q.options[i])}</span></button>`}).join('');
   const nx=$('next');
   if(G.mode==='flash'){nx.hidden=false;nx.textContent=G.flipped?(G.deck.length?'Draw next card':'Finish'):'Turn the card over';}
   else{nx.hidden=!answered;nx.textContent=G.deck.length&&!(G.mode==='challenge'&&G.lives<=0)?'Draw next card':'See results';}
@@ -232,11 +273,10 @@ function play(i){
   if(G.mode==='practice'&&!ok){G.deck.splice(Math.floor(Math.random()*(G.deck.length+1)),0,G.cur);msg='Shuffled back into the deck'}
   if(G.mode==='mock'){msg='Card played';}
   $('flash').textContent=msg;
-  remember(G.cur,ok);
+  saveGame();
   if(G.mode==='mock'){save();draw();return}
   render();save();
 }
-function remember(k,ok){const m=new Set(store.get('xd-missed',[]));ok?m.delete(k):m.add(k);store.set('xd-missed',[...m])}
 function next(){
   $('flash').textContent='';
   if(G.mode==='flash'){if(!G.flipped){G.flipped=true;render();save();return}G.done.push({k:G.cur,ok:true,p:null});return draw()}
@@ -248,7 +288,7 @@ function finish(reason){
   const d=G.done,right=d.filter(x=>x.ok).length;
   $('table').classList.remove('on');$('end').classList.add('on');
   const pct=d.length?Math.round(right/d.length*100):0;
-  if(G.mode==='challenge'){const b=store.get('xd-best',0);if(G.score>b)store.set('xd-best',G.score);$('etitle').textContent=reason?reason:G.lives>0?'You cleared the deck':'The house wins this round';$('esub').textContent=G.score>b?'New best score.':`Best so far: ${Math.max(b,G.score)}`}
+  if(G.mode==='challenge'){const b=G.oldBest??store.get('xd-best',0);if(G.score>b)store.set('xd-best',G.score);$('etitle').textContent=reason?reason:G.lives>0?'You cleared the deck':'The house wins this round';$('esub').textContent=G.score>b?'New best score.':`Best so far: ${Math.max(b,G.score)}`}
   else if(G.mode==='mock'){$('etitle').textContent=reason||'Mock exam finished';$('esub').textContent=pct>=60?'At or above 60%. Keep it up.':'Below 60%. Go over the missed cards below.'}
   else if(G.mode==='flash'){$('etitle').textContent='Deck turned over';$('esub').textContent='Switch to Challenge or Practice to test yourself.'}
   else{$('etitle').textContent=reason||'Every card won';$('esub').textContent=reason?'Cards you missed are saved in the lobby to replay.':'The missed ones came back until you got them.'}
@@ -257,9 +297,38 @@ function finish(reason){
   if(G.mode!=='flash'){
     $('ebars').innerHTML=Object.keys(SUITS).map(m=>{const x=d.filter(e=>e.k.startsWith(m+':'));if(!x.length)return'';const r=x.filter(e=>e.ok).length,p=Math.round(r/x.length*100);return `<div class="sb"><span><span class="${SUITS[m].red?'red':''}" style="color:${SUITS[m].red?'#f08a7e':'inherit'}">${SUITS[m].s}</span> ${m}</span><span class="tr"><i style="width:${p}%"></i></span><span>${r}/${x.length}</span></div>`}).join('');
     const miss=d.filter(x=>!x.ok);const seen=new Set();
-    $('emiss').innerHTML=miss.length?`<h3 class="serif">Cards to go over</h3>`+miss.filter(x=>!seen.has(x.k)&&seen.add(x.k)).map(x=>{const q=byKey(x.k);return `<details><summary>${SUITS[q.mod].s} ${esc(q.q)}</summary><p>You played: ${x.p==null?'—':L[x.p]+'. '+esc(q.options[x.p])}</p><p><b>Answer: ${L[q.answer]}. ${esc(q.options[q.answer])}</b></p><p>${esc(q.why)}</p></details>`}).join(''):'';
+    $('emiss').innerHTML=miss.length?`<h3 class="serif">Cards to go over</h3>`+miss.filter(x=>!seen.has(x.k)&&seen.add(x.k)).map(x=>{const q=byKey(x.k);return `<details><summary>${SUITS[q.mod].s} ${esc(q.q)}</summary><p>You played: ${x.p==null?'—':esc(q.options[x.p])}</p><p><b>Answer: ${esc(q.options[q.answer])}</b></p><p>${esc(q.why)}</p></details>`}).join(''):'';
   }else{$('ebars').innerHTML='';$('emiss').innerHTML=''}
-  G.over=true;save();hud();
+  G.over=true;save();hud();progress.flush();
+}
+let TOPICS=[];
+const resetLabel=()=>{const b=$('preset');delete b.dataset.sure;b.textContent='Reset progress'};
+function showProgress(){$('lobby').style.display='none';$('prog').classList.add('on');resetLabel();renderProgress();scrollTo(0,0)}
+const pc=(a,b)=>b?Math.round(a/b*100):0;
+const dayKey=t=>{const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()};
+function renderProgress(){
+  $('psync').textContent=progress.state==='synced'?'Saved to your private storage in Claude, so it follows you to your other devices.':progress.state==='error'?'Saved in this browser. Syncing to your other devices is not working right now.':'Saved in this browser on this device.';
+  const C=progress.cards(),games=progress.games();
+  if(!games.length){$('pbody').innerHTML='<p>Nothing to show yet. Play Challenge, Practice or a Mock exam and your results will appear here. Flashcards are not counted, because you do not pick an answer.</p>';return}
+  const sum=qs=>{const o={total:qs.length,seen:0,mast:0,n:0,r:0};for(const q of qs){const c=C.get(key(q));if(!c)continue;o.seen++;o.n+=c.n;o.r+=c.r;if(c.run>=2)o.mast++}return o};
+  const all=sum(Q),now=Date.now(),wk=6048e5;
+  const span=(a,b)=>{let n=0,r=0;for(const g of games)if(g.t>a&&g.t<=b)for(const[,ok]of progress.answers(g)){n++;if(ok)r++}return{n,r,p:pc(r,n)}};
+  const w1=span(now-wk,now),w0=span(now-2*wk,now-wk),days=new Set(games.map(g=>dayKey(g.t))).size,miss=missedKeys().length;
+  const d=w1.p-w0.p,trend=(d?`${d>0?'up':'down'} ${Math.abs(d)} points on the week before`:'same as the week before');
+  const meter=o=>`<div class="meter" role="img" aria-label="${o.mast} mastered, ${o.seen-o.mast} still learning, ${o.total-o.seen} not seen">${o.mast?`<i class="c1" style="width:${o.mast/o.total*100}%"></i>`:''}${o.seen-o.mast?`<i class="c2" style="width:${(o.seen-o.mast)/o.total*100}%"></i>`:''}</div>`;
+  const stat=(a,b)=>`<div class="stat"><b>${a}</b>${b}</div>`;
+  const seenT=new Map();for(const q of Q){const k=q.mod+'|'+q.topic;if(!seenT.has(k))seenT.set(k,[]);seenT.get(k).push(q)}
+  const topics=[...seenT.values()].map(qs=>({m:qs[0].mod,p:qs[0].topic,o:sum(qs)})).sort((a,b)=>(b.o.n>0)-(a.o.n>0)||a.o.r/(a.o.n||1)-b.o.r/(b.o.n||1));
+  TOPICS=topics.map(t=>[t.m,t.p]);
+  const when=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  $('pbody').innerHTML=`<div class="stats">${stat(`${all.mast} of ${all.total}`,'cards mastered')}${stat(w1.n?w1.p+'%':'–','right in 7 days'+(w0.n&&w1.n?', '+trend:''))}${stat(miss,miss===1?'card to go over':'cards to go over')}${stat(days,days===1?'day studied':'days studied')}</div>
+  <h3>Modules</h3><p class="sub">A card is mastered once you get it right twice in a row.</p>
+  <div class="key"><span><i class="c1"></i>Mastered</span><span><i class="c2"></i>Learning</span><span><i class="c0"></i>Not seen</span></div>
+  ${Object.entries(SUITS).map(([m,v])=>{const o=sum(Q.filter(q=>q.mod===m));return `<div class="pr"><span>${v.s} ${m}<small>${esc(v.name)}</small></span>${meter(o)}<span class="n">${o.mast} of ${o.total}<small>${o.n?pc(o.r,o.n)+'% right':'not started'}</small></span></div>`}).join('')}
+  <h3>Topics, weakest first</h3><p class="sub">Percentages count every answer you have given on that topic.</p>
+  ${topics.map((t,i)=>`<div class="pr"><span>${esc(t.p)}<small>${SUITS[t.m].s} ${t.m} · ${t.o.n?pc(t.o.r,t.o.n)+'% right':'not started'} · ${t.o.mast} of ${t.o.total} mastered</small></span>${meter(t.o)}<span class="n"><button class="go2" data-topic="${i}" aria-label="Practise ${esc(t.p)}">Practise</button></span></div>`).join('')}
+  <h3>Recent games</h3><p class="sub">The bar shows the share of answers you got right.</p>
+  ${games.slice(-12).reverse().map(g=>{const a=progress.answers(g),k=a.filter(x=>x[1]).length;return `<div class="pr"><span>${esc(MODES[g.m]?.t||'Game')}<small>${when(g.t)}${g.m==='challenge'?` · score ${+g.s||0}`:''}</small></span><div class="meter" role="img" aria-label="${pc(k,a.length)}% right"><i class="c1" style="width:${pc(k,a.length)}%"></i></div><span class="n">${pc(k,a.length)}%<small>${k} of ${a.length}</small></span></div>`}).join('')}`;
 }
 function save(){window.claude?.hot?.snapshot?.(()=>({cfg,G}))}
 
@@ -269,22 +338,29 @@ document.addEventListener('click',e=>{
   if(t.dataset.mode){cfg.mode=t.dataset.mode;lobby();return}
   if(t.dataset.i!==undefined)return play(+t.dataset.i);
   if(t.id==='start')return deal();
-  if(t.id==='review'){const ks=store.get('xd-missed',[]);if(cfg.mode==='mock'||cfg.mode==='flash')cfg.mode='practice';return deal(Q.filter(q=>ks.includes(key(q))))}
+  if(t.id==='review'){const ks=missedKeys();if(cfg.mode==='mock'||cfg.mode==='flash')cfg.mode='practice';return deal(Q.filter(q=>ks.includes(key(q))))}
   if(t.id==='next')return next();
   if(t.id==='quit'){if(!G||!G.done.length||G.mode==='flash')return lobby();const over=G.played!==null&&(!G.deck.length||(G.mode==='challenge'&&G.lives<=0));return finish(over?undefined:'You folded')}
   if(t.id==='again')return deal(G?.replay?.map(byKey));
-  if(t.id==='tolobby')return lobby();
+  if(t.id==='tolobby'||t.id==='pback')return lobby();
+  if(t.id==='toprog')return showProgress();
+  if(t.dataset.topic!==undefined){const[m,p]=TOPICS[+t.dataset.topic];cfg.mode='practice';return deal(Q.filter(q=>q.mod===m&&q.topic===p))}
+  if(t.id==='preset'){
+    if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Erase everything? Tap again to confirm';setTimeout(resetLabel,5000);return}
+    resetLabel();for(const k of['xd-missed','xd-best'])try{localStorage.removeItem(k)}catch(_){}
+    progress.reset();return renderProgress();
+  }
 });
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||!G||G.over||!$('table').classList.contains('on'))return;
   const i=L.indexOf(e.key.toUpperCase());
-  if(i>=0&&i<byKey(G.cur).options.length&&G.played===null&&G.mode!=='flash')play(i);
+  if(i>=0&&i<byKey(G.cur).options.length&&G.played===null&&G.mode!=='flash')play(G.ord[i]);
   else if((e.key==='Enter'||e.key===' ')&&!$('next').hidden&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();next()}
 });
 
 function start(data){
   if(data?.cfg)cfg=data.cfg;
-  if(data?.G&&!data.G.over){G=data.G;$('lobby').style.display='none';$('table').classList.add('on');if(G.mode==='mock')startTimer();render()}
+  if(data?.G&&!data.G.over){G=data.G;G.id??=newId();G.t??=Date.now();$('lobby').style.display='none';$('table').classList.add('on');if(G.mode==='mock')startTimer();render()}
   else lobby();
 }
 // Music starts only when asked: browsers block sound before a click
@@ -297,7 +373,7 @@ if(jazz){
   v.addEventListener('input',()=>{setVol();store.set('xd-vol',+v.value)});
 }
 $('hud').innerHTML='<span class="chip">Shuffling the deck…</span>';
-fetch('questions.json').then(r=>r.json()).then(d=>{Q=d;const h=window.claude?.hot;h?.ready?h.ready(start):start(h?.data??{})}).catch(()=>{$('hud').innerHTML='<span class="chip">Could not load the cards. Reload the page.</span>'});
+fetch('questions.json').then(r=>r.json()).then(d=>{Q=d;progress.connect();const h=window.claude?.hot;h?.ready?h.ready(start):start(h?.data??{})}).catch(()=>{$('hud').innerHTML='<span class="chip">Could not load the cards. Reload the page.</span>'});
 }
 </script>
 </body>
