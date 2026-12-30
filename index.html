@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam deck card game</title>
+<meta name="claude:search" content="A card game for revising four MSc Clinical Education modules, built from 293 practice MCQs and extended-matching items. Each module is a suit; you draw a question card, play an answer card from your hand, and the card turns over to show the right answer and why. Modes include a three-lives challenge with streak multipliers, a practice deck that reshuffles missed cards, and a timed 40-card mock exam. It looks like a green felt card table with cream playing cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--felt:#0e4a38;--felt2:#0a3a2c;--rail:#5b3720;--card:#fbf6ea;--cardink:#1d1a16;--muted:#5d564b;--gold:#e8b649;--red:#b3261e;--blk:#1d1a16;--ok:#1f7a4d;--bad:#b3261e;--ink:#f3efe4}
+:root[data-theme=light]{--felt:#11604a;--felt2:#0d4f3c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 90% at 50% 20%,var(--felt),var(--felt2));background-color:var(--felt2);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:0}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+h1,h2,.serif{font-family:Fraunces,Georgia,serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px max(16px,4vw);border-bottom:6px solid var(--rail);background:rgba(0,0,0,.18)}
+header h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.05;font-weight:800}
+header h1 small{display:block;font:400 14px/1.3 "Atkinson Hyperlegible",sans-serif;opacity:.8;margin-top:4px}
+.hud{display:flex;gap:10px;flex-wrap:wrap}
+.chip{background:rgba(0,0,0,.28);border-radius:999px;padding:6px 14px;font-size:15px;white-space:nowrap}
+.chip b{color:var(--gold)}
+main{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 48px}
+</style>
+<header>
+  <h1>Exam deck <small>MSc Clinical Education · Semester 1 · 293 cards</small></h1>
+  <div class="hud" id="hud"></div>
+</header>
+<main>
+
+<style>
+.lobby{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+@media(max-width:760px){.lobby{grid-template-columns:minmax(0,1fr)}}
+.fan{position:relative;height:clamp(260px,38vw,360px)}
+.pc{position:absolute;left:50%;top:50%;width:clamp(130px,17vw,170px);aspect-ratio:5/7;background:var(--card);color:var(--blk);border-radius:12px;box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.08);padding:10px 12px;transform-origin:50% 120%}
+.pc .c{font:800 26px/1 Fraunces,serif}
+.pc .mid{position:absolute;inset:0;display:grid;place-items:center;font-size:64px}
+.pc .lbl{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-weight:700;font-size:14px}
+.red{color:var(--red)}
+.setup h2{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 10px}
+.setup p{margin:0 0 18px;opacity:.9;max-width:52ch}
+.grp{margin:0 0 18px}
+.grp .t{font-weight:700;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.tog{background:rgba(0,0,0,.25);color:var(--ink);padding:8px 14px;border:2px solid transparent;text-align:left}
+.tog[aria-pressed=true]{background:var(--card);color:var(--blk);border-color:var(--gold)}
+.tog small{display:block;font-size:13px;opacity:.75}
+.go{background:var(--gold);color:#2a1d05;font-weight:700;padding:12px 26px;font-size:18px}
+.ghost{background:rgba(0,0,0,.28);color:var(--ink);padding:10px 18px}
+.note{font-size:14px;opacity:.8;margin-top:12px}
+</style>
+<section id="lobby" class="lobby">
+  <div class="fan" id="fan" aria-hidden="true"></div>
+  <div class="setup">
+    <h2>Draw a card, play your answer</h2>
+    <p>Each module is a suit. Draw a question, then play one card from your hand. The card turns over to show the right answer and the reason.</p>
+    <div class="grp"><div class="t">Suits in the deck</div><div class="opts" id="suits"></div></div>
+    <div class="grp"><div class="t">Game</div><div class="opts" id="modes"></div></div>
+    <div class="opts"><button class="go" id="start">Deal</button><button class="ghost" id="review" hidden></button></div>
+    <div class="note" id="best"></div>
+  </div>
+</section>
+
+<style>
+.table{display:none}
+.table.on{display:block}
+.row{display:flex;gap:16px;align-items:flex-start}
+.piles{display:flex;flex-direction:column;gap:12px;flex:none;width:110px}
+.pile{width:110px;aspect-ratio:5/7;border-radius:10px;display:grid;place-items:center;text-align:center;font-size:14px;line-height:1.2;padding:6px}
+.back{background:repeating-linear-gradient(45deg,#7a2a22 0 8px,#8f3329 8px 16px);border:6px solid var(--card);color:var(--card);font-weight:700;box-shadow:0 6px 14px rgba(0,0,0,.35)}
+.slot{border:2px dashed rgba(255,255,255,.35)}
+.pile b{display:block;font:800 28px/1 Fraunces,serif}
+@media(max-width:900px){.row{flex-direction:column;align-items:stretch}.piles{flex-direction:row;width:auto}.pile{width:84px;aspect-ratio:auto;height:72px}.pile b{font-size:22px}}
+.qcard{flex:1;background:var(--card);color:var(--cardink);border-radius:16px;padding:18px 20px 20px;box-shadow:0 14px 30px rgba(0,0,0,.4);position:relative;min-height:180px;animation:deal .35s ease-out}
+@keyframes deal{from{transform:translateY(-30px) rotate(-4deg);opacity:0}}
+.qcard .corner{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px;color:var(--muted);gap:10px;flex-wrap:wrap}
+.qcard .suit{font-size:26px;line-height:1}
+.qcard .q{font:600 clamp(19px,2.4vw,23px)/1.35 Fraunces,serif;margin:12px 0 4px}
+.qcard .kind{font-size:14px;color:var(--muted)}
+.res{margin-top:14px;border-top:2px solid #e6dcc7;padding-top:12px;display:none}
+.res.on{display:block;animation:deal .3s ease-out}
+.res .v{font:800 22px/1.1 Fraunces,serif}
+.res .v.ok{color:var(--ok)}.res .v.bad{color:var(--bad)}
+.res p{margin:6px 0 0}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:20px}
+.hand.emq{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.ac{background:var(--card);color:var(--cardink);text-align:left;padding:12px 14px 14px;border-radius:12px;box-shadow:0 6px 14px rgba(0,0,0,.3);display:flex;gap:10px;align-items:flex-start;transition:transform .15s}
+.ac:hover:not(:disabled){transform:translateY(-6px)}
+.ac .l{font:800 22px/1 Fraunces,serif;flex:none;width:24px;color:var(--muted)}
+.ac:disabled{cursor:default;opacity:.55}
+.ac.right{opacity:1;box-shadow:0 0 0 4px var(--ok),0 6px 14px rgba(0,0,0,.3)}
+.ac.wrong{opacity:1;box-shadow:0 0 0 4px var(--bad),0 6px 14px rgba(0,0,0,.3)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.flash{font:800 20px/1 Fraunces,serif;color:var(--gold)}
+</style>
+<section id="table" class="table">
+  <div class="row">
+    <div class="piles">
+      <div class="pile back" aria-label="Cards left in deck"><span><b id="left">0</b>in deck</span></div>
+      <div class="pile slot"><span><b id="won">0</b>won</span></div>
+      <div class="pile slot"><span><b id="lost">0</b>missed</span></div>
+    </div>
+    <div class="qcard" id="qcard"></div>
+  </div>
+  <div class="hand" id="hand"></div>
+  <div class="bar"><button class="go" id="next" hidden>Draw next card</button><span class="flash" id="flash"></span><span style="flex:1"></span><button class="ghost" id="quit">Fold and leave the table</button></div>
+</section>
+
+<style>
+.end{display:none;text-align:center}
+.end.on{display:block}
+.end h2{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:10px 0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:760px;margin:20px auto}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:rgba(0,0,0,.25);border-radius:12px;padding:14px}
+.stat b{display:block;font:800 32px/1 Fraunces,serif;color:var(--gold)}
+.suitbars{max-width:760px;margin:0 auto 20px;text-align:left}
+.sb{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:10px;align-items:center;margin:8px 0}
+.sb .tr{height:14px;background:rgba(0,0,0,.3);border-radius:7px;overflow:hidden}
+.sb .tr i{display:block;height:100%;background:var(--gold)}
+.miss{max-width:760px;margin:0 auto;text-align:left}
+.miss details{background:var(--card);color:var(--cardink);border-radius:10px;padding:10px 14px;margin:8px 0}
+.miss summary{cursor:pointer;font-weight:700}
+.miss p{margin:6px 0 0}
+</style>
+<section id="end" class="end">
+  <h2 id="etitle"></h2>
+  <div id="esub"></div>
+  <div class="stats" id="estats"></div>
+  <div class="suitbars" id="ebars"></div>
+  <div class="bar" style="justify-content:center"><button class="go" id="again">Deal again</button><button class="ghost" id="tolobby">Back to the lobby</button></div>
+  <div class="miss" id="emiss"></div>
+</section>
+</main>
+
+<script>
+{
+const SUITS={Int111:{s:'♠',name:'Introduction to Clinical Education',red:0},Gov112:{s:'♥',name:'Educational Governance',red:1},QA123:{s:'♦',name:'Quality Assurance & Accreditation',red:1},Cur114:{s:'♣',name:'Curriculum & Educational Program',red:0}};
+const MODES={challenge:{t:'Challenge',d:'3 lives · streaks multiply points'},practice:{t:'Practice',d:'Missed cards go back in the deck'},mock:{t:'Mock exam',d:'40 cards · 10 per suit · 60 min'},flash:{t:'Flashcards',d:'Read, think, then turn over'}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L='ABCDEFGHIJ';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let Q=[],cfg={suits:Object.keys(SUITS),mode:'challenge'},G=null,timer=null;
+const key=q=>q.mod+':'+q.id;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+function lobby(){
+  $('lobby').style.display='';$('table').classList.remove('on');$('end').classList.remove('on');stopTimer();G=null;save();
+  $('fan').innerHTML=Object.entries(SUITS).map(([m,v],i)=>`<div class="pc ${v.red?'red':''}" style="transform:translate(-50%,-50%) rotate(${(i-1.5)*14}deg) translateY(${Math.abs(i-1.5)*8}px)"><div class="c">${v.s}</div><div class="mid">${v.s}</div><div class="lbl">${m}</div></div>`).join('');
+  $('suits').innerHTML=Object.entries(SUITS).map(([m,v])=>{const n=Q.filter(q=>q.mod===m).length;return `<button class="tog" data-suit="${m}" aria-pressed="${cfg.suits.includes(m)}"><span class="${v.red?'red':''}">${v.s}</span> ${m}<small>${esc(v.name)} · ${n}</small></button>`}).join('');
+  $('modes').innerHTML=Object.entries(MODES).map(([k,v])=>`<button class="tog" data-mode="${k}" aria-pressed="${cfg.mode===k}">${v.t}<small>${v.d}</small></button>`).join('');
+  const missed=store.get('xd-missed',[]).filter(k=>Q.some(q=>key(q)===k));
+  $('review').hidden=!missed.length;$('review').textContent=`Replay my ${missed.length} missed card${missed.length===1?'':'s'}`;
+  const b=store.get('xd-best',0);$('best').textContent=b?`Your best Challenge score: ${b}`:'';
+  hud();
+}
+function hud(){
+  if(!G){$('hud').innerHTML=`<span class="chip">${Q.length} cards · 4 suits</span>`;return}
+  const c=[];
+  if(G.mode==='challenge')c.push(`<span class="chip">Lives <b>${'♥'.repeat(G.lives)||'0'}</b></span>`,`<span class="chip">Score <b>${G.score}</b></span>`,`<span class="chip">Streak <b>×${mult()}</b></span>`);
+  else if(G.mode==='mock')c.push(`<span class="chip">Time <b id="clock">${fmt(G.tleft)}</b></span>`,`<span class="chip">Card <b>${G.done.length+1}/${G.total}</b></span>`);
+  else c.push(`<span class="chip">Right <b>${G.done.filter(d=>d.ok).length}</b> of ${G.done.length}</span>`);
+  $('hud').innerHTML=c.join('');
+}
+const mult=()=>Math.min(5,1+Math.floor(G.streak/3));
+const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+
+function deal(list){
+  let pool=list||Q.filter(q=>cfg.suits.includes(q.mod));
+  if(cfg.mode==='mock'&&!list){pool=[];for(const m of cfg.suits){pool.push(...shuffle(Q.filter(q=>q.mod===m&&!q.emq)).slice(0,Math.round(40/cfg.suits.length)))}pool=pool.slice(0,40)}
+  if(!pool.length)return;
+  G={mode:cfg.mode,deck:shuffle(pool.map(key)),done:[],lives:3,score:0,streak:0,best:0,total:pool.length,tleft:3600,cur:null,played:null,flipped:false};
+  $('lobby').style.display='none';$('end').classList.remove('on');$('table').classList.add('on');
+  if(G.mode==='mock')startTimer();
+  draw();
+}
+function startTimer(){stopTimer();timer=setInterval(()=>{if(!G)return stopTimer();G.tleft--;const c=$('clock');if(c)c.textContent=fmt(G.tleft);if(G.tleft<=0)finish('Time is up')},1000)}
+function stopTimer(){if(timer)clearInterval(timer);timer=null}
+const byKey=k=>Q.find(q=>key(q)===k);
+
+function draw(){
+  if(!G.deck.length)return finish();
+  G.cur=G.deck.pop();G.played=null;G.flipped=false;render();save();
+}
+function render(){
+  const q=byKey(G.cur),s=SUITS[q.mod];
+  $('left').textContent=G.deck.length;$('won').textContent=G.done.filter(d=>d.ok).length;$('lost').textContent=G.done.filter(d=>!d.ok).length;
+  const answered=G.played!==null||G.flipped;
+  const ok=G.played===q.answer;
+  let res='';
+  if(answered){
+    const head=G.mode==='flash'?'Answer':ok?'Correct':'Not this time';
+    const cls=G.mode==='flash'?'':ok?'ok':'bad';
+    const show=G.mode!=='mock';
+    res=show?`<div class="res on"><div class="v ${cls}">${head}: ${L[q.answer]}. ${esc(q.options[q.answer])}</div>${q.why.trim().toLowerCase()!==q.options[q.answer].trim().toLowerCase()?`<p>${esc(q.why)}</p>`:''}</div>`:'';
+  }
+  $('qcard').innerHTML=`<div class="corner"><span><span class="suit ${s.red?'red':''}">${s.s}</span> ${q.mod} · ${esc(q.topic)}</span><span>${q.emq?'Matching item':'Single best answer'} · Q${esc(q.id)}</span></div><div class="q">${esc(q.q)}</div>${q.emq?'<div class="kind">Pick the one option from the list that fits best.</div>':''}${res}`;
+  const hand=$('hand');hand.className='hand'+(q.emq?' emq':'');
+  if(G.mode==='flash'&&!G.flipped){hand.innerHTML=q.options.map((o,i)=>`<div class="ac" style="opacity:.85"><span class="l">${L[i]}</span><span>${esc(o)}</span></div>`).join('');}
+  else hand.innerHTML=q.options.map((o,i)=>{let c='';if(answered&&G.mode!=='mock'){if(i===q.answer)c='right';else if(i===G.played)c='wrong'}return `<button class="ac ${c}" data-i="${i}" ${answered?'disabled':''}><span class="l">${L[i]}</span><span>${esc(o)}</span></button>`}).join('');
+  const nx=$('next');
+  if(G.mode==='flash'){nx.hidden=false;nx.textContent=G.flipped?(G.deck.length?'Draw next card':'Finish'):'Turn the card over';}
+  else{nx.hidden=!answered;nx.textContent=G.deck.length&&!(G.mode==='challenge'&&G.lives<=0)?'Draw next card':'See results';}
+  hud();
+}
+function play(i){
+  if(!G||G.played!==null)return;
+  const q=byKey(G.cur);G.played=i;const ok=i===q.answer;
+  G.done.push({k:G.cur,ok,p:i});
+  let msg='';
+  if(G.mode==='challenge'){if(ok){const pts=10*mult();G.score+=pts;G.streak++;G.best=Math.max(G.best,G.streak);msg=G.streak%3===0&&mult()>1?`+${pts} · streak! Now ×${mult()}`:`+${pts}`}else{G.lives--;G.streak=0;msg=G.lives?'Lost a life':'Out of lives'}}
+  if(G.mode==='practice'&&!ok){G.deck.splice(Math.floor(Math.random()*(G.deck.length+1)),0,G.cur);msg='Shuffled back into the deck'}
+  if(G.mode==='mock'){msg='Card played';}
+  $('flash').textContent=msg;
+  remember(G.cur,ok);
+  if(G.mode==='mock'){save();draw();return}
+  render();save();
+}
+function remember(k,ok){const m=new Set(store.get('xd-missed',[]));ok?m.delete(k):m.add(k);store.set('xd-missed',[...m])}
+function next(){
+  $('flash').textContent='';
+  if(G.mode==='flash'){if(!G.flipped){G.flipped=true;render();save();return}G.done.push({k:G.cur,ok:true,p:null});return draw()}
+  if(G.mode==='challenge'&&G.lives<=0)return finish();
+  draw();
+}
+function finish(reason){
+  stopTimer();
+  const d=G.done,right=d.filter(x=>x.ok).length;
+  $('table').classList.remove('on');$('end').classList.add('on');
+  const pct=d.length?Math.round(right/d.length*100):0;
+  if(G.mode==='challenge'){const b=store.get('xd-best',0);if(G.score>b)store.set('xd-best',G.score);$('etitle').textContent=G.lives>0?'You cleared the deck':'The house wins this round';$('esub').textContent=G.score>b?'New best score.':`Best so far: ${Math.max(b,G.score)}`}
+  else if(G.mode==='mock'){$('etitle').textContent=reason||'Mock exam finished';$('esub').textContent=pct>=60?'At or above 60%. Keep it up.':'Below 60%. Go over the missed cards below.'}
+  else if(G.mode==='flash'){$('etitle').textContent='Deck turned over';$('esub').textContent='Switch to Challenge or Practice to test yourself.'}
+  else{$('etitle').textContent='Every card won';$('esub').textContent='The missed ones came back until you got them.'}
+  const st=G.mode==='challenge'?[['Score',G.score],['Correct',right],['Best streak',G.best],['Accuracy',pct+'%']]:G.mode==='flash'?[['Cards',d.length],['Suits',new Set(d.map(x=>x.k.split(':')[0])).size],['',''],['','']].filter(x=>x[0]):[['Correct',right],['Played',d.length],['Accuracy',pct+'%'],['Missed',d.length-right]];
+  $('estats').innerHTML=st.map(([a,b])=>`<div class="stat"><b>${esc(b)}</b>${esc(a)}</div>`).join('');
+  if(G.mode!=='flash'){
+    $('ebars').innerHTML=Object.keys(SUITS).map(m=>{const x=d.filter(e=>e.k.startsWith(m+':'));if(!x.length)return'';const r=x.filter(e=>e.ok).length,p=Math.round(r/x.length*100);return `<div class="sb"><span><span class="${SUITS[m].red?'red':''}" style="color:${SUITS[m].red?'#f08a7e':'inherit'}">${SUITS[m].s}</span> ${m}</span><span class="tr"><i style="width:${p}%"></i></span><span>${r}/${x.length}</span></div>`}).join('');
+    const miss=d.filter(x=>!x.ok);const seen=new Set();
+    $('emiss').innerHTML=miss.length?`<h3 class="serif">Cards to go over</h3>`+miss.filter(x=>!seen.has(x.k)&&seen.add(x.k)).map(x=>{const q=byKey(x.k);return `<details><summary>${SUITS[q.mod].s} ${esc(q.q)}</summary><p>You played: ${x.p==null?'—':L[x.p]+'. '+esc(q.options[x.p])}</p><p><b>Answer: ${L[q.answer]}. ${esc(q.options[q.answer])}</b></p><p>${esc(q.why)}</p></details>`}).join(''):'';
+  }else{$('ebars').innerHTML='';$('emiss').innerHTML=''}
+  G.over=true;save();hud();
+}
+function save(){window.claude?.hot?.snapshot?.(()=>({cfg,G}))}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.suit){const m=t.dataset.suit;cfg.suits=cfg.suits.includes(m)?cfg.suits.filter(x=>x!==m):[...cfg.suits,m];if(!cfg.suits.length)cfg.suits=[m];lobby();return}
+  if(t.dataset.mode){cfg.mode=t.dataset.mode;lobby();return}
+  if(t.dataset.i!==undefined)return play(+t.dataset.i);
+  if(t.id==='start')return deal();
+  if(t.id==='review'){const ks=store.get('xd-missed',[]);if(cfg.mode==='mock'||cfg.mode==='flash')cfg.mode='practice';return deal(Q.filter(q=>ks.includes(key(q))))}
+  if(t.id==='next')return next();
+  if(t.id==='quit')return G&&G.done.length&&G.mode!=='flash'?finish('You folded'):lobby();
+  if(t.id==='again')return deal();
+  if(t.id==='tolobby')return lobby();
+});
+document.addEventListener('keydown',e=>{
+  if(!G||G.over||!$('table').classList.contains('on'))return;
+  const i=L.indexOf(e.key.toUpperCase());
+  if(i>=0&&i<byKey(G.cur).options.length&&G.played===null&&G.mode!=='flash')play(i);
+  else if((e.key==='Enter'||e.key===' ')&&!$('next').hidden&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();next()}
+});
+
+function start(data){
+  if(data?.cfg)cfg=data.cfg;
+  if(data?.G&&!data.G.over){G=data.G;$('lobby').style.display='none';$('table').classList.add('on');if(G.mode==='mock')startTimer();render()}
+  else lobby();
+}
+$('hud').innerHTML='<span class="chip">Shuffling the deck…</span>';
+fetch('questions.json').then(r=>r.json()).then(d=>{Q=d;const h=window.claude?.hot;h?.ready?h.ready(start):start(h?.data??{})}).catch(()=>{$('hud').innerHTML='<span class="chip">Could not load the cards. Reload the page.</span>'});
+}
+</script>
+</body>
+</html>
