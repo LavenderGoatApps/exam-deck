@@ -1,6 +1,6 @@
 # Exam deck — card game
 
-A browser card game built from the 293 MSc Clinical Education Semester 1 practice questions (Int111, Gov112, QA123, Cur114).
+A browser card game built from 334 MSc Clinical Education Semester 1 practice questions (Int111, Gov112, QA123, Cur114). Cards with an id starting with `N` are scenario questions added to the original 293.
 
 ## Files
 
