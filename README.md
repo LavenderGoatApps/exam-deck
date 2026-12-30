@@ -5,6 +5,7 @@ A browser card game built from the 293 MSc Clinical Education Semester 1 practic
 ## Files
 
 - `index.html` — the game (HTML, CSS and JavaScript in one file)
+- `jazz.js` — original background jazz, generated live in the browser (no audio files); press “Play jazz” in the header
 - `questions.json` — the question deck: one record per card with module, topic, question, options, answer index and explanation
 
 ## Run it locally
